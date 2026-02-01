@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Show do Espiritismo - Quiz Interativo</title>
+
+<script src="https://cdn.tailwindcss.com"></script>
+<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+<link rel="manifest" href="manifest.json" />
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700&display=swap');
+
+body{
+  background: radial-gradient(circle at top, #1a1a2e, #0f0f1e, #000);
+  color:#e2e8f0;
+  font-family: 'Poppins', system-ui, sans-serif;
+  overflow-x: hidden;
+}
+
+.glow-text {
+  text-shadow: 0 0 20px rgba(139, 92, 246, 0.5);
+}
+
+.card-glow {
+  box-shadow: 0 0 30px rgba(139, 92, 246, 0.1);
+  transition: all 0.3s ease;
+}
+
+.card-glow:hover {
+  box-shadow: 0 0 40px rgba(139, 92, 246, 0.3);
+  transform: translateY(-2px);
+}
+
+.btn-primary {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  transition: all 0.3s ease;
+}
+
+.btn-primary:hover {
+  transform: scale(1.05);
+  box-shadow: 0 10px 30px rgba(102, 126, 234, 0.4);
+}
+
+.correct-answer {
+  animation: correctPulse 0.6s ease;
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%) !important;
+}
+
+.wrong-answer {
+  animation: wrongShake 0.6s ease;
+  background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%) !important;
+}
+
+@keyframes correctPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.05); }
+}
+
+@keyframes wrongShake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-10px); }
+  75% { transform: translateX(10px); }
+}
+
+.progress-bar {
+  transition: width 0.3s ease;
+}
+
+.floating {
+  animation: float 6s ease-in-out infinite;
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-20px); }
+}
+
+.fade-in {
+  animation: fadeIn 0.5s ease;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(20px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.pulse-slow {
+  animation: pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+</style>
+</head>
+
+<body>
+<div id="root"></div>
+
+<script type="text/babel">
+
+const {useState, useEffect, useRef} = React
+
+// Sons premium zen
+const SOUND = {
+  ambience: new Audio("https://cdn.pixabay.com/audio/2023/03/13/audio_af999fd9b2.mp3"), // Meditação ambiente
+  correct: new Audio("https://cdn.pixabay.com/audio/2022/03/10/audio_4dcc1b2b8a.mp3"), // Taça tibetana suave
+  wrong: new Audio("https://cdn.pixabay.com/audio/2023/06/22/audio_a30e5e8555.mp3"), // Sino grave
+  transition: new Audio("https://cdn.pixabay.com/audio/2022/03/15/audio_c610232532.mp3"), // Transição suave
+  victory: new Audio("https://cdn.pixabay.com/audio/2022/11/22/audio_3e4c08afb2.mp3") // Sinos de vitória
+}
+
+SOUND.ambience.loop = true
+SOUND.ambience.volume = 0.15
+
+// Capítulos do Livro dos Espíritos
+const CHAPTERS = {
+  "Todos": "Todos os Capítulos",
+  "Deus": "Capítulo I - Deus",
+  "Espíritos": "Capítulo II - Dos Espíritos",
+  "Leis Morais": "Capítulo III - Das Leis Morais",
+  "Esperanças": "Capítulo IV - Das Esperanças e Consolações"
+}
+
+function shuffle(a){ 
+  const arr = [...a]
+  for(let i = arr.length - 1; i > 0; i--){
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]]
+  }
+  return arr
+}
+
+function App(){
+
+  const [bank, setBank] = useState([])
+  const [questions, setQuestions] = useState([])
+  const [idx, setIdx] = useState(0)
+  const [score, setScore] = useState(0)
+  const [view, setView] = useState("menu")
+  const [feedback, setFeedback] = useState(null)
+  const [selectedAnswer, setSelectedAnswer] = useState(null)
+  const [difficulty, setDifficulty] = useState("normal")
+  const [selectedChapter, setSelectedChapter] = useState("Todos")
+  const [soundEnabled, setSoundEnabled] = useState(true)
+  const [stats, setStats] = useState({
+    totalGames: 0,
+    highScore: 0,
+    perfectGames: 0
+  })
+
+  useEffect(() => {
+    fetch("questions.json")
+      .then(r => r.json())
+      .then(data => {
+        setBank(data)
+      })
+      .catch(err => console.error("Erro ao carregar perguntas:", err))
+
+    // Carregar estatísticas
+    const savedStats = localStorage.getItem('espiritismo-stats')
+    if(savedStats) {
+      setStats(JSON.parse(savedStats))
+    }
+
+    // Service Worker
+    if('serviceWorker' in navigator){
+      navigator.serviceWorker.register('sw.js')
+    }
+  }, [])
+
+  useEffect(() => {
+    if(soundEnabled && view === "game") {
+      SOUND.ambience.play().catch(() => {})
+    } else {
+      SOUND.ambience.pause()
+    }
+  }, [soundEnabled, view])
+
+  function playSound(sound) {
+    if(soundEnabled && SOUND[sound]) {
+      SOUND[sound].currentTime = 0
+      SOUND[sound].play().catch(() => {})
+    }
+  }
+
+  function start(){
+    let filtered = bank
+    
+    // Filtrar por capítulo se selecionado
+    if(selectedChapter !== "Todos") {
+      filtered = bank.filter(q => q.chapter && q.chapter.includes(selectedChapter))
+    }
+
+    if(filtered.length === 0) {
+      filtered = bank // Fallback para todas se não houver no capítulo
+    }
+
+    const numQuestions = difficulty === "easy" ? 10 : difficulty === "hard" ? 20 : 15
+    const sel = shuffle(filtered).slice(0, Math.min(numQuestions, filtered.length))
+    
+    setQuestions(sel)
+    setIdx(0)
+    setScore(0)
+    setView("game")
+    playSound('transition')
+  }
+
+  function answer(i){
+    if(selectedAnswer !== null) return // Prevenir múltiplos cliques
+    
+    setSelectedAnswer(i)
+    const isCorrect = i === questions[idx].correct
+    
+    if(isCorrect){
+      playSound('correct')
+      const points = difficulty === "easy" ? 500 : difficulty === "hard" ? 2000 : 1000
+      setScore(s => s + points)
+      setFeedback(true)
+      setTimeout(next, 1500)
+    } else {
+      playSound('wrong')
+      setFeedback(false)
+      setTimeout(() => {
+        endGame()
+      }, 1500)
+    }
+  }
+
+  function next(){
+    setFeedback(null)
+    setSelectedAnswer(null)
+    
+    if(idx + 1 >= questions.length){
+      endGame(true) // Completou todas
+    } else {
+      setIdx(i => i + 1)
+      playSound('transition')
+    }
+  }
+
+  function endGame(victory = false) {
+    // Atualizar estatísticas
+    const newStats = {
+      totalGames: stats.totalGames + 1,
+      highScore: Math.max(stats.highScore, score),
+      perfectGames: stats.perfectGames + (victory && score === questions.length * (difficulty === "easy" ? 500 : difficulty === "hard" ? 2000 : 1000) ? 1 : 0)
+    }
+    setStats(newStats)
+    localStorage.setItem('espiritismo-stats', JSON.stringify(newStats))
+    
+    if(victory) {
+      playSound('victory')
+    }
+    
+    setView("end")
+  }
+
+  function share(){
+    const text = `🌟 Fiz ${score} pontos no Show do Espiritismo! 📖
+
+Modo: ${difficulty === "easy" ? "Fácil" : difficulty === "hard" ? "Difícil" : "Normal"}
+Perguntas: ${idx + 1}/${questions.length}
+${selectedChapter !== "Todos" ? `Capítulo: ${selectedChapter}` : ""}
+
+Teste seus conhecimentos sobre O Livro dos Espíritos! 🙏✨`
+
+    if(navigator.share){
+      navigator.share({
+        title: "Show do Espiritismo",
+        text: text,
+        url: location.href
+      })
+    } else {
+      // Fallback: copiar para clipboard
+      navigator.clipboard.writeText(text + "\n\n" + location.href)
+        .then(() => alert("Texto copiado! Cole no WhatsApp para compartilhar."))
+    }
+  }
+
+  if(view === "menu")
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-8 text-center p-6 fade-in">
+        <div className="floating">
+          <h1 className="text-5xl md:text-6xl font-bold glow-text mb-2">
+            Show do Espiritismo
+          </h1>
+          <p className="text-purple-300 text-lg">O Livro dos Espíritos</p>
+        </div>
+
+        <div className="bg-slate-900/50 backdrop-blur-sm p-6 rounded-2xl card-glow max-w-md w-full">
+          <div className="mb-6">
+            <h3 className="text-xl font-semibold mb-4 text-purple-300">📚 Estatísticas</h3>
+            <div className="grid grid-cols-3 gap-4 text-sm">
+              <div className="bg-slate-800/50 p-3 rounded-xl">
+                <div className="text-2xl font-bold text-purple-400">{stats.totalGames}</div>
+                <div className="text-slate-400">Partidas</div>
+              </div>
+              <div className="bg-slate-800/50 p-3 rounded-xl">
+                <div className="text-2xl font-bold text-green-400">{stats.highScore}</div>
+                <div className="text-slate-400">Recorde</div>
+              </div>
+              <div className="bg-slate-800/50 p-3 rounded-xl">
+                <div className="text-2xl font-bold text-yellow-400">{stats.perfectGames}</div>
+                <div className="text-slate-400">Perfeitas</div>
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-4">
+            <div>
+              <label className="block text-sm text-slate-300 mb-2">Dificuldade</label>
+              <select 
+                value={difficulty} 
+                onChange={(e) => setDifficulty(e.target.value)}
+                className="w-full bg-slate-800 border border-purple-500/30 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-purple-500"
+              >
+                <option value="easy">Fácil (10 perguntas - 500 pts)</option>
+                <option value="normal">Normal (15 perguntas - 1000 pts)</option>
+                <option value="hard">Difícil (20 perguntas - 2000 pts)</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-sm text-slate-300 mb-2">Capítulo</label>
+              <select 
+                value={selectedChapter} 
+                onChange={(e) => setSelectedChapter(e.target.value)}
+                className="w-full bg-slate-800 border border-purple-500/30 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-purple-500"
+              >
+                {Object.entries(CHAPTERS).map(([key, value]) => (
+                  <option key={key} value={key}>{value}</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex items-center justify-between bg-slate-800/50 rounded-xl px-4 py-3">
+              <span className="text-sm text-slate-300">🔊 Sons Zen</span>
+              <button 
+                onClick={() => setSoundEnabled(!soundEnabled)}
+                className={`w-14 h-7 rounded-full transition-colors ${soundEnabled ? 'bg-purple-600' : 'bg-slate-600'}`}
+              >
+                <div className={`w-5 h-5 bg-white rounded-full transition-transform ${soundEnabled ? 'translate-x-8' : 'translate-x-1'}`}></div>
+              </button>
+            </div>
+          </div>
+
+          <p className="text-slate-400 text-sm mt-4">
+            {bank.length} questões disponíveis
+          </p>
+        </div>
+
+        <button 
+          className="btn-primary px-10 py-4 rounded-2xl text-xl font-semibold text-white shadow-xl"
+          onClick={start}
+        >
+          ▶ Iniciar Jogo
+        </button>
+
+        <div className="text-slate-500 text-xs mt-4">
+          Baseado no "Show do Milhão" • Com amor ao Espiritismo ✨
+        </div>
+      </div>
+    )
+
+  if(view === "game"){
+    const q = questions[idx]
+    const progress = ((idx) / questions.length) * 100
+
+    return (
+      <div className="min-h-screen p-4 md:p-6 flex items-center justify-center fade-in">
+        <div className="max-w-2xl w-full">
+          {/* Header */}
+          <div className="mb-6">
+            <div className="flex justify-between items-center mb-2">
+              <span className="text-sm text-purple-300 font-semibold">
+                Pergunta {idx + 1} de {questions.length}
+              </span>
+              <span className="text-2xl font-bold text-yellow-400">
+                {score.toLocaleString()} pts
+              </span>
+            </div>
+            
+            <div className="w-full bg-slate-800 rounded-full h-2 overflow-hidden">
+              <div 
+                className="progress-bar bg-gradient-to-r from-purple-600 to-pink-600 h-full"
+                style={{width: `${progress}%`}}
+              ></div>
+            </div>
+          </div>
+
+          {/* Pergunta */}
+          <div className="bg-slate-900/70 backdrop-blur-lg p-8 rounded-3xl card-glow mb-6">
+            {q.reference && (
+              <div className="text-xs text-purple-400 mb-3">📖 {q.reference}</div>
+            )}
+            <p className="text-xl md:text-2xl font-light leading-relaxed">
+              {q.question}
+            </p>
+          </div>
+
+          {/* Opções */}
+          <div className="space-y-3">
+            {q.options.map((option, i) => {
+              const isSelected = selectedAnswer === i
+              const isCorrect = i === q.correct
+              const showResult = selectedAnswer !== null
+              
+              let buttonClass = "block w-full text-left p-5 rounded-2xl transition-all duration-300 "
+              
+              if(showResult) {
+                if(isSelected && isCorrect) {
+                  buttonClass += "correct-answer text-white font-semibold"
+                } else if(isSelected && !isCorrect) {
+                  buttonClass += "wrong-answer text-white font-semibold"
+                } else if(isCorrect) {
+                  buttonClass += "bg-green-600/50 border-2 border-green-400"
+                } else {
+                  buttonClass += "bg-slate-800/30 text-slate-500"
+                }
+              } else {
+                buttonClass += "bg-slate-800/70 hover:bg-purple-700/40 hover:scale-[1.02] card-glow"
+              }
+
+              return (
+                <button
+                  key={i}
+                  onClick={() => answer(i)}
+                  disabled={selectedAnswer !== null}
+                  className={buttonClass}
+                >
+                  <span className="inline-block w-8 h-8 bg-purple-600/30 rounded-full text-center leading-8 mr-3 font-semibold">
+                    {String.fromCharCode(65 + i)}
+                  </span>
+                  {option}
+                </button>
+              )
+            })}
+          </div>
+
+          {/* Feedback */}
+          {feedback !== null && (
+            <div className={`mt-6 p-4 rounded-2xl text-center font-semibold text-lg fade-in ${
+              feedback ? 'bg-green-600/20 text-green-300' : 'bg-red-600/20 text-red-300'
+            }`}>
+              {feedback ? '✓ Resposta Correta!' : '✗ Resposta Incorreta'}
+            </div>
+          )}
+        </div>
+      </div>
+    )
+  }
+
+  if(view === "end") {
+    const maxScore = questions.length * (difficulty === "easy" ? 500 : difficulty === "hard" ? 2000 : 1000)
+    const percentage = Math.round((score / maxScore) * 100)
+    const isPerfect = percentage === 100
+
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-6 p-6 fade-in">
+        <div className="text-center">
+          {isPerfect && (
+            <div className="text-6xl mb-4 floating">🏆</div>
+          )}
+          <h2 className="text-4xl font-bold glow-text mb-2">
+            {isPerfect ? 'Perfeito!' : percentage >= 70 ? 'Muito Bem!' : percentage >= 50 ? 'Bom Trabalho!' : 'Continue Estudando!'}
+          </h2>
+          <p className="text-purple-300 text-lg mb-8">
+            {isPerfect ? 'Você domina O Livro dos Espíritos!' : 'A jornada espiritual continua...'}
+          </p>
+        </div>
+
+        <div className="bg-slate-900/50 backdrop-blur-sm p-8 rounded-3xl card-glow max-w-md w-full">
+          <div className="text-center mb-6">
+            <div className="text-6xl font-bold text-yellow-400 mb-2">
+              {score.toLocaleString()}
+            </div>
+            <div className="text-slate-400">pontos</div>
+          </div>
+
+          <div className="space-y-3 text-sm">
+            <div className="flex justify-between bg-slate-800/50 p-3 rounded-xl">
+              <span className="text-slate-400">Perguntas Respondidas</span>
+              <span className="font-semibold">{idx + 1} de {questions.length}</span>
+            </div>
+            <div className="flex justify-between bg-slate-800/50 p-3 rounded-xl">
+              <span className="text-slate-400">Aproveitamento</span>
+              <span className="font-semibold text-purple-400">{percentage}%</span>
+            </div>
+            <div className="flex justify-between bg-slate-800/50 p-3 rounded-xl">
+              <span className="text-slate-400">Dificuldade</span>
+              <span className="font-semibold">
+                {difficulty === "easy" ? "Fácil" : difficulty === "hard" ? "Difícil" : "Normal"}
+              </span>
+            </div>
+            {score > stats.highScore - score && (
+              <div className="bg-yellow-600/20 border border-yellow-500/50 p-3 rounded-xl text-yellow-300 text-center">
+                🌟 Novo Recorde Pessoal!
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="flex gap-3 flex-wrap justify-center">
+          <button 
+            onClick={share} 
+            className="btn-primary px-8 py-3 rounded-2xl font-semibold text-white"
+          >
+            📤 Compartilhar
+          </button>
+          <button 
+            onClick={start} 
+            className="bg-slate-700 hover:bg-slate-600 px-8 py-3 rounded-2xl font-semibold transition-all"
+          >
+            🔄 Jogar Novamente
+          </button>
+          <button 
+            onClick={() => setView("menu")} 
+            className="bg-slate-700 hover:bg-slate-600 px-8 py-3 rounded-2xl font-semibold transition-all"
+          >
+            🏠 Menu
+          </button>
+        </div>
+      </div>
+    )
+  }
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>)
+</script>
+</body>
+</html>
